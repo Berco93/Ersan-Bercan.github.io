@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Veille technologique — Portfolio</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--muted:#9aa4b2;--accent:#7c3aed;--glass:rgba(255,255,255,0.04)}
+    html,body{height:100%;margin:0;font-family:Arial,Helvetica,sans-serif;background:linear-gradient(180deg,#061025 0%,#0a1020 100%);color:#e6eef6}
+    .container{max-width:980px;margin:32px auto;padding:20px}
+    header{display:flex;align-items:center;gap:16px}
+    h1{margin:0;font-size:1.6rem}
+    p.lead{margin:4px 0 16px;color:var(--muted)}
+    .controls{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}
+    input[type=text],select{background:var(--card);border:1px solid rgba(255,255,255,0.04);padding:10px;border-radius:8px;color:inherit}
+    button{background:var(--accent);border:none;padding:10px 12px;border-radius:8px;color:white;cursor:pointer}
+    .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;margin-top:18px}
+    .card{background:linear-gradient(180deg,rgba(255,255,255,0.02),var(--glass));padding:14px;border-radius:12px;border:1px solid rgba(255,255,255,0.03)}
+    .meta{display:flex;justify-content:space-between;align-items:center;font-size:0.85rem;color:var(--muted);margin-bottom:8px}
+    .tags{display:flex;gap:6px;flex-wrap:wrap}
+    .tag{background:rgba(255,255,255,0.03);padding:4px 8px;border-radius:999px;font-size:0.75rem}
+    .title{font-weight:600;margin:6px 0}
+    .excerpt{font-size:0.95rem;color:var(--muted);margin-bottom:10px}
+    .actions{display:flex;gap:8px;justify-content:flex-end}
+    .small{font-size:0.8rem}
+    footer{margin-top:28px;color:var(--muted);font-size:0.9rem}
+    .pill{padding:6px 10px;border-radius:999px;border:1px solid rgba(255,255,255,0.03)}
+    @media (max-width:520px){header{flex-direction:column;align-items:flex-start} .controls{flex-direction:column}}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Veille technologique</h1>
+        <p class="lead">Garde une trace de tes trouvailles : articles, outils et nouveautés.</p>
+      </div>
+      <div style="margin-left:auto;text-align:right">
+        <div class="pill small">Statut : <span id="count">0</span> items</div>
+      </div>
+    </header>
+
+    <section class="controls">
+      <input type="text" id="title" placeholder="Titre (ex: Nouveautés CSS 2025)" />
+      <input type="text" id="url" placeholder="URL (optionnel)" />
+      <input type="text" id="tags" placeholder="Tags (séparés par ,)" />
+      <button id="addBtn">Ajouter</button>
+      <button id="exportBtn">Exporter en Markdown</button>
+      <select id="filter">
+        <option value="all">Tout</option>
+        <option value="unread">Non lus</option>
+        <option value="read">Lus</option>
+      </select>
+    </section>
+
+    <div class="grid" id="list"></div>
+
+    <footer>
+      💡 Astuce : les données sont sauvegardées dans ton navigateur (localStorage).
+    </footer>
+  </div>
+
+  <script>
+    const KEY = 'veille-tech';
+    const listEl = document.getElementById('list');
+    const countEl = document.getElementById('count');
+    const titleIn = document.getElementById('title');
+    const urlIn = document.getElementById('url');
+    const tagsIn = document.getElementById('tags');
+    const addBtn = document.getElementById('addBtn');
+    const exportBtn = document.getElementById('exportBtn');
+    const filter = document.getElementById('filter');
+
+    function load(){ try { return JSON.parse(localStorage.getItem(KEY)) || [] } catch { return [] } }
+    function save(items){ localStorage.setItem(KEY, JSON.stringify(items)) }
+
+    function render(){
+      const items = load();
+      const mode = filter.value;
+      const visible = items.filter(i => mode==='all' ? true : (mode==='read' ? i.read : !i.read));
+      listEl.innerHTML = '';
+      visible.reverse().forEach((it, idx) => {
+        const card = document.createElement('div'); card.className='card';
+        const meta = document.createElement('div'); meta.className='meta';
+        const date = new Date(it.ts).toLocaleString();
+        meta.innerHTML = `<div class='small'>${date}</div><div class='small'>${it.read ? 'lu':'non lu'}</div>`;
+        const tags = document.createElement('div'); tags.className='tags';
+        (it.tags||[]).forEach(t => { const s=document.createElement('span'); s.className='tag'; s.textContent=t; tags.appendChild(s) });
+        const title = document.createElement('div'); title.className='title';
+        title.innerHTML = it.url ? `<a href='${it.url}' target='_blank'>${it.title}</a>` : it.title;
+        const actions = document.createElement('div'); actions.className='actions';
+        const markBtn = document.createElement('button'); markBtn.textContent = it.read ? 'Marquer non lu' : 'Marquer lu';
+        markBtn.onclick = () => toggleRead(items.length-1-idx);
+        const delBtn = document.createElement('button'); delBtn.textContent='Supprimer';
+        delBtn.style.background='transparent'; delBtn.style.border='1px solid rgba(255,255,255,0.04)';
+        delBtn.onclick = () => { if(confirm('Supprimer cet item ?')) removeItem(items.length-1-idx) };
+        actions.appendChild(markBtn); actions.appendChild(delBtn);
+        card.appendChild(meta); card.appendChild(tags); card.appendChild(title); card.appendChild(actions);
+        listEl.appendChild(card);
+      });
+      countEl.textContent = items.length;
+    }
+
+    function addItem(){
+      const title = titleIn.value.trim();
+      if(!title) return alert('Donne un titre.');
+      const url = urlIn.value.trim();
+      const tags = tagsIn.value.split(',').map(s=>s.trim()).filter(Boolean);
+      const items = load();
+      items.push({title,url,tags,ts:Date.now(),read:false});
+      save(items); clearInputs(); render();
+    }
+
+    function clearInputs(){ titleIn.value=''; urlIn.value=''; tagsIn.value=''; }
+    function removeItem(i){ const items = load(); items.splice(i,1); save(items); render(); }
+    function toggleRead(i){ const items = load(); items[i].read = !items[i].read; save(items); render(); }
+
+    function exportMarkdown(){
+      const items = load();
+      if(!items.length) return alert('Rien à exporter');
+      let md = '# Veille technologique\\n\\n';
+      items.forEach(it => { md += `- **${it.title}**${it.url?` — ${it.url}`:''}\\n` });
+      const blob = new Blob([md],{type:'text/markdown;charset=utf-8'});
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+      a.download='veille.md'; a.click();
+    }
+
+    addBtn.addEventListener('click', addItem);
+    exportBtn.addEventListener('click', exportMarkdown);
+    filter.addEventListener('change', render);
+
+    if(!load().length){
+      save([{title:'Exemple : Nouveautés CSS', url:'https://css-tricks.com/', tags:['CSS','Web'], ts:Date.now(), read:false}]);
+    }
+    render();
+  </script>
+</body>
+</html>
